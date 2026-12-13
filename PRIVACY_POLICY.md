@@ -1,6 +1,8 @@
 # aladin IPTV Player Pro TV — Privacy Policy
 
-Last updated: 26 July 2026
+Canonical public policy page: https://tezalaaddin.github.io/aladin-iptv-smart-tv/privacy-policy.html
+
+Last updated: 14 December 2026
 
 aladin IPTV Player Pro TV is a media player. It does not provide, sell, host, or
 redistribute television channels or media playlists. Users add their own lawful

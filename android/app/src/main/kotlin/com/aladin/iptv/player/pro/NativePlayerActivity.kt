@@ -689,8 +689,10 @@ class NativePlayerActivity : AppCompatActivity(),
                 isDecoderError -> showDecoderErrorUI(error.message ?: "")
                 isNetworkError && retryCount < MAX_RETRIES -> {
                     retryCount++
-                    // Back-off: wait longer on each retry (2s, 4s, 6s)
-                    mainHandler.postDelayed({ prepareAndPlay() }, retryCount * 2_000L)
+                    // Exponential backoff prevents hammering unstable IPTV
+                    // servers while keeping the first retry quick.
+                    val delayMs = minOf(30_000L, 1_000L shl (retryCount - 1))
+                    mainHandler.postDelayed({ prepareAndPlay() }, delayMs)
                     showStatus("${t("retry", "Yeniden bağlanılıyor")} ($retryCount/$MAX_RETRIES)...")
                 }
                 retryCount >= MAX_RETRIES -> {
@@ -699,8 +701,16 @@ class NativePlayerActivity : AppCompatActivity(),
                     nextChannelOnError()
                 }
                 else -> {
-                    retryCount++
-                    mainHandler.postDelayed({ prepareAndPlay() }, 2_000)
+                    if (retryCount < MAX_RETRIES) {
+                        retryCount++
+                        val delayMs = minOf(30_000L, 1_000L shl (retryCount - 1))
+                        mainHandler.postDelayed({ prepareAndPlay() }, delayMs)
+                        showStatus("${t("retry", "Yeniden bağlanılıyor")} ($retryCount/$MAX_RETRIES)...")
+                    } else {
+                        retryCount = 0
+                        showStatus(t("error", "Yayın Açılamadı"))
+                        nextChannelOnError()
+                    }
                 }
             }
         }

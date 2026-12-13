@@ -2099,7 +2099,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 'https://play.google.com/store/apps/details?id=com.aladin.iptv.player.pro'),
             const SizedBox(height: 8),
             _buildLink(Icons.privacy_tip, s.privacyPolicy,
-                'https://github.com/tezalaaddin/aladin-iptv-smart-tv/blob/main/PRIVACY_POLICY.md'),
+                'https://tezalaaddin.github.io/aladin-iptv-smart-tv/privacy-policy.html'),
             const SizedBox(height: 24),
             SizedBox(
               width: double.infinity,
