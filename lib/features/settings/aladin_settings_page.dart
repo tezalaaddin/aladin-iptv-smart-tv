@@ -326,8 +326,7 @@ class _SettingsPageState extends State<SettingsPage> {
     );
 
     if (result != null && _hasUrlHost(result[0])) {
-      String url =
-          result[0].replaceAll(RegExp(r'[\u200b-\u200d\ufeff]'), '').trim();
+      String url = _normalizeServerUrl(result[0]);
       final name = result[1].isEmpty ? s.tabM3U : result[1];
 
       setState(() {
@@ -408,7 +407,7 @@ class _SettingsPageState extends State<SettingsPage> {
         _hasUrlHost(result[0]) &&
         result[1].isNotEmpty &&
         result[2].isNotEmpty) {
-      String server = result[0].trim();
+      String server = _normalizeServerUrl(result[0]);
       setState(() {
         _importing = true;
         _importCancelled = false;
@@ -456,8 +455,27 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   bool _hasUrlHost(String value) {
-    final normalized = value.trim().replaceFirst(RegExp(r'^https?://'), '');
-    return normalized.isNotEmpty;
+    final raw = value.trim();
+    if (raw.isEmpty) return false;
+    final candidate = RegExp(r'^https?://', caseSensitive: false).hasMatch(raw)
+        ? raw
+        : 'http://$raw';
+    final uri = Uri.tryParse(candidate);
+    final host = uri?.host.trim() ?? '';
+    if (uri == null || host.isEmpty || !uri.hasScheme) return false;
+    if (host == 'http' || host == 'https' || host == '.' || host.contains('..'))
+      return false;
+    return host.contains('.') ||
+        RegExp(r'^\d{1,3}(\.\d{1,3}){3}$').hasMatch(host) ||
+        host == 'localhost';
+  }
+
+  String _normalizeServerUrl(String value) {
+    var url = value.trim().replaceAll(RegExp(r'[\u200b-\u200d\ufeff]'), '');
+    if (!RegExp(r'^https?://', caseSensitive: false).hasMatch(url)) {
+      url = 'http://$url';
+    }
+    return url.replaceFirst(RegExp(r'/+$'), '');
   }
 
   Future<void> _openLocalForm() async {
