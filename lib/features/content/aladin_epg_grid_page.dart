@@ -53,21 +53,34 @@ class _AladinEpgGridPageState extends State<AladinEpgGridPage> {
             icon: const Icon(Icons.search),
             onPressed: () async {
               final controller = TextEditingController(text: _query);
+              final inputNode = FocusNode(debugLabel: 'epg_search');
               final value = await showDialog<String>(
                 context: context,
-                builder: (ctx) => AlertDialog(
-                  title: Text(s.v52('searchInEpg')),
-                  content: TextField(controller: controller, autofocus: true),
-                  actions: [
-                    TextButton(
-                        onPressed: () => Navigator.pop(ctx, ''),
-                        child: Text(s.v52('clear'))),
-                    FilledButton(
-                        onPressed: () => Navigator.pop(ctx, controller.text),
-                        child: Text(s.v52('search'))),
-                  ],
-                ),
+                builder: (ctx) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (ctx.mounted && !inputNode.hasFocus) {
+                      inputNode.requestFocus();
+                      SystemChannels.textInput
+                          .invokeMethod<void>('TextInput.show');
+                    }
+                  });
+                  return AlertDialog(
+                    title: Text(s.v52('searchInEpg')),
+                    content:
+                        TextField(controller: controller, focusNode: inputNode),
+                    actions: [
+                      TextButton(
+                          onPressed: () => Navigator.pop(ctx, ''),
+                          child: Text(s.v52('clear'))),
+                      FilledButton(
+                          onPressed: () => Navigator.pop(ctx, controller.text),
+                          child: Text(s.v52('search'))),
+                    ],
+                  );
+                },
               );
+              inputNode.dispose();
+              controller.dispose();
               if (value != null && mounted)
                 setState(() => _query = value.trim());
             },

@@ -1,0 +1,9 @@
+V2.4.2+1077 — TV Input Stability & Playback Reliability
+
+- Android TV üretici klavyelerinde tekrar eden requestFocus/IME bağlantısı kaynaklı imleç kaybı düzeltildi.
+- Xtream/M3U çok alanlı formlarda Enter/Done geçişi ve son alanda onay odağı kararlı hale getirildi.
+- Tek alanlı girişler, arama, kategori arama, EPG arama, favori koleksiyonu ve PIN girişleri için odak yaşam döngüsü iyileştirildi.
+- Parental PIN dialogunda giriş alanı ile onay düğmesinin aynı anda autofocus alması düzeltildi.
+- Android TV arama/kategori paneli açıldığında metin alanı görünür ve yazmaya hazır hale getirildi.
+- Mevcut Media3 decoder fallback, ağ yeniden bağlanma ve exponential retry akışları korunarak regresyon testleri çalıştırıldı.
+- 37 Flutter testi başarıyla geçti; release öncesi gerçek TV üzerinde klavye ve decoder testleri ayrıca uygulanmalıdır.

@@ -90,19 +90,27 @@ class _AladinFormDialogState extends State<AladinFormDialog> {
   // ── Klavye aç ──────────────────────────────────────────────────────────────
   Future<void> _openKeyboard(FocusNode node) async {
     if (!mounted || !node.canRequestFocus) return;
-    FocusScope.of(context).requestFocus(node);
+    // Do not repeatedly re-request focus while the vendor IME is already
+    // connected. Some Android TV keyboards interpret every request as a
+    // reconnect and immediately dismiss the cursor.
+    if (!node.hasFocus) {
+      FocusScope.of(context).requestFocus(node);
+    }
 
     // Android TV 14 IMEs may ignore TextInput.show until EditableText has
     // completed a frame and registered its platform input connection.
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted || !node.hasFocus) return;
+    if (FocusManager.instance.primaryFocus != node) return;
     await SystemChannels.textInput.invokeMethod<void>('TextInput.show');
 
     // Some vendor TV keyboards attach one frame later. Retrying is harmless
     // and avoids a visible-but-disconnected keyboard on those devices.
     await Future<void>.delayed(const Duration(milliseconds: 120));
     if (mounted && node.hasFocus) {
-      await SystemChannels.textInput.invokeMethod<void>('TextInput.show');
+      if (FocusManager.instance.primaryFocus == node) {
+        await SystemChannels.textInput.invokeMethod<void>('TextInput.show');
+      }
     }
   }
 
@@ -293,7 +301,9 @@ class _AladinFormDialogState extends State<AladinFormDialog> {
           TextField(
             controller: _controllers[i],
             focusNode: _fieldNodes[i],
-            onTap: () => _openKeyboard(_fieldNodes[i]),
+            onTap: () {
+              if (!_fieldNodes[i].hasFocus) _openKeyboard(_fieldNodes[i]);
+            },
             onTapOutside: (_) {},
             obscureText: field.obscure,
             enableInteractiveSelection: true,
@@ -333,6 +343,15 @@ class _AladinFormDialogState extends State<AladinFormDialog> {
                 Future<void>.delayed(const Duration(milliseconds: 120), () {
                   if (mounted) _confirmNode.requestFocus();
                 });
+              }
+            },
+            onEditingComplete: () {
+              if (i < widget.fields.length - 1) {
+                setState(() => _activeFieldIndex = i + 1);
+                _openKeyboard(_fieldNodes[i + 1]);
+              } else {
+                _closeKeyboard();
+                _confirmNode.requestFocus();
               }
             },
           ),
@@ -482,13 +501,16 @@ class _AladinInputDialogState extends State<AladinInputDialog> {
 
   Future<void> _openKeyboard(FocusNode node) async {
     if (!mounted || !node.canRequestFocus) return;
-    FocusScope.of(context).requestFocus(node);
+    if (!node.hasFocus) FocusScope.of(context).requestFocus(node);
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted || !node.hasFocus) return;
+    if (FocusManager.instance.primaryFocus != node) return;
     await SystemChannels.textInput.invokeMethod<void>('TextInput.show');
     await Future<void>.delayed(const Duration(milliseconds: 120));
     if (mounted && node.hasFocus) {
-      await SystemChannels.textInput.invokeMethod<void>('TextInput.show');
+      if (FocusManager.instance.primaryFocus == node) {
+        await SystemChannels.textInput.invokeMethod<void>('TextInput.show');
+      }
     }
   }
 
@@ -579,7 +601,10 @@ class _AladinInputDialogState extends State<AladinInputDialog> {
                             child: TextField(
                               controller: _controller,
                               focusNode: _fieldNode,
-                              onTap: () => _openKeyboard(_fieldNode),
+                              onTap: () {
+                                if (!_fieldNode.hasFocus)
+                                  _openKeyboard(_fieldNode);
+                              },
                               onTapOutside: (_) {},
                               obscureText: widget.obscure,
                               enableInteractiveSelection: true,
@@ -604,7 +629,14 @@ class _AladinInputDialogState extends State<AladinInputDialog> {
                                     borderSide: const BorderSide(
                                         color: AppTheme.accent, width: 2)),
                               ),
-                              onSubmitted: (_) => _confirmNode.requestFocus(),
+                              onSubmitted: (_) {
+                                _closeKeyboard();
+                                _confirmNode.requestFocus();
+                              },
+                              onEditingComplete: () {
+                                _closeKeyboard();
+                                _confirmNode.requestFocus();
+                              },
                             ),
                           ),
                           const SizedBox(width: 12),

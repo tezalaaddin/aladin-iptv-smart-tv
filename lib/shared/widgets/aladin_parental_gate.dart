@@ -16,6 +16,7 @@ Future<bool> requestParentalUnlock(
   final strings = context.read<AppState>().s;
   if (!protectedContent || parental.isSessionUnlocked) return true;
   final controller = TextEditingController();
+  final inputNode = FocusNode(debugLabel: 'parental_pin_input');
   final confirmNode = FocusNode(debugLabel: 'parental_confirm');
   String? error;
   final result = await showDialog<bool>(
@@ -38,6 +39,12 @@ Future<bool> requestParentalUnlock(
           }
         }
 
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (dialogContext.mounted && !inputNode.hasFocus) {
+            inputNode.requestFocus();
+            SystemChannels.textInput.invokeMethod<void>('TextInput.show');
+          }
+        });
         return AlertDialog(
           backgroundColor: AppTheme.card,
           title: Text(title ?? 'Kilitli içerik'),
@@ -51,7 +58,7 @@ Future<bool> requestParentalUnlock(
                 const SizedBox(height: 16),
                 TextField(
                   controller: controller,
-                  autofocus: true,
+                  focusNode: inputNode,
                   obscureText: true,
                   keyboardType: TextInputType.number,
                   inputFormatters: [
@@ -75,7 +82,7 @@ Future<bool> requestParentalUnlock(
             ),
             FilledButton(
               focusNode: confirmNode,
-              autofocus: true,
+              autofocus: false,
               onPressed: verify,
               style: FilledButton.styleFrom(backgroundColor: AppTheme.accent),
               child: Text(strings.v49('unlock')),
@@ -86,6 +93,7 @@ Future<bool> requestParentalUnlock(
     ),
   );
   controller.dispose();
+  inputNode.dispose();
   confirmNode.dispose();
   return result ?? false;
 }

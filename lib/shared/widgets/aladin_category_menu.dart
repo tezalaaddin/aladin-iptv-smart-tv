@@ -174,6 +174,7 @@ class _CategoryPanel extends StatefulWidget {
 
 class _CategoryPanelState extends State<_CategoryPanel> {
   final _search = TextEditingController();
+  final _searchFocus = FocusNode(debugLabel: 'category_search');
   final _scroll = ScrollController();
   String _query = '';
   late Set<String> _pinned;
@@ -255,6 +256,7 @@ class _CategoryPanelState extends State<_CategoryPanel> {
   @override
   void dispose() {
     _search.dispose();
+    _searchFocus.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -290,6 +292,11 @@ class _CategoryPanelState extends State<_CategoryPanel> {
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: TextField(
                 controller: _search,
+                focusNode: _searchFocus,
+                autofocus: true,
+                onTap: () {
+                  if (!_searchFocus.hasFocus) _searchFocus.requestFocus();
+                },
                 onChanged: (value) => setState(() => _query = value),
                 decoration: InputDecoration(
                   hintText: s.v51('searchCategories'),

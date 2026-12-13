@@ -25,27 +25,37 @@ Future<bool> showAladinChannelOptions(
           onPressed: () async {
             Navigator.pop(dialogContext);
             final controller = TextEditingController();
+            final inputNode = FocusNode(debugLabel: 'collection_name_input');
             final name = await showDialog<String>(
               context: context,
-              builder: (ctx) => AlertDialog(
-                backgroundColor: AppTheme.card,
-                title: Text(s.v52('favoriteCollection')),
-                content: TextField(
-                  controller: controller,
-                  autofocus: true,
-                  decoration:
-                      InputDecoration(hintText: s.v52('collectionHint')),
-                ),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(ctx),
-                      child: Text(s.cancel)),
-                  FilledButton(
-                      onPressed: () => Navigator.pop(ctx, controller.text),
-                      child: Text(s.save)),
-                ],
-              ),
+              builder: (ctx) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (ctx.mounted && !inputNode.hasFocus) {
+                    inputNode.requestFocus();
+                  }
+                });
+                return AlertDialog(
+                  backgroundColor: AppTheme.card,
+                  title: Text(s.v52('favoriteCollection')),
+                  content: TextField(
+                    controller: controller,
+                    focusNode: inputNode,
+                    decoration:
+                        InputDecoration(hintText: s.v52('collectionHint')),
+                  ),
+                  actions: [
+                    TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: Text(s.cancel)),
+                    FilledButton(
+                        onPressed: () => Navigator.pop(ctx, controller.text),
+                        child: Text(s.save)),
+                  ],
+                );
+              },
             );
+            inputNode.dispose();
+            controller.dispose();
             if (name != null && name.trim().isNotEmpty) {
               if (!channel.isFavorite) {
                 await ChannelService.instance.toggleFavorite(channel.id);

@@ -51,7 +51,12 @@ class _SearchPageState extends State<SearchPage> {
 
   void _triggerFocus() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _searchFocusNode.requestFocus();
+      if (!mounted) return;
+      _searchFocusNode.requestFocus();
+      WidgetsBinding.instance.endOfFrame.then((_) async {
+        if (!mounted || !_searchFocusNode.hasFocus) return;
+        await SystemChannels.textInput.invokeMethod<void>('TextInput.show');
+      });
     });
   }
 
