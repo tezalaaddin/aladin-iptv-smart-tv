@@ -388,6 +388,7 @@ class PlaylistService {
     required String name,
     bool isLocalFile = false,
     ProgressCallback? onProgress,
+    ImportCancellationToken? cancellation,
   }) async {
     if (!isLocalFile) {
       final connectivity = await Connectivity().checkConnectivity();
@@ -434,14 +435,18 @@ class PlaylistService {
             url,
             playlistId,
             onProgress: (c) => onProgress?.call(ImportProgress.saving, c),
+            cancellation: cancellation,
           )
         : AladinImportBridge.instance.importFromUrl(
             url,
             playlistId,
             onProgress: (c) => onProgress?.call(ImportProgress.saving, c),
+            cancellation: cancellation,
           );
 
     await for (final batch in stream) {
+      if (cancellation?.isCancelled == true)
+        throw const ImportCancelledException();
       await _db.writeTxn(() => _db.channelModels.putAll(batch));
       categoryAccumulator.addAll(batch);
       total += batch.length;
@@ -515,6 +520,7 @@ class PlaylistService {
     required String password,
     required String name,
     ProgressCallback? onProgress,
+    ImportCancellationToken? cancellation,
   }) async {
     final connectivity = await Connectivity().checkConnectivity();
     if (connectivity.contains(ConnectivityResult.none)) {

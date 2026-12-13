@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:file_picker/file_picker.dart';
 import '../../../core/models/aladin_playlist_model.dart';
 import '../../../core/services/aladin_playlist_service.dart';
+import '../../../core/parsers/aladin_import_bridge.dart';
 import '../../../core/services/aladin_update_service.dart';
 import '../../../core/services/aladin_parental_service.dart';
 import '../../../core/services/aladin_content_visibility_service.dart';
@@ -66,6 +67,7 @@ class _SettingsPageState extends State<SettingsPage> {
   PackageInfo? _packageInfo;
   bool _importing = false;
   bool _importCancelled = false;
+  ImportCancellationToken? _importToken;
   bool _epgSyncing = false;
   String _status = '';
 
@@ -332,6 +334,7 @@ class _SettingsPageState extends State<SettingsPage> {
       setState(() {
         _importing = true;
         _importCancelled = false;
+        _importToken = ImportCancellationToken();
         _status = s.connecting;
       });
       try {
@@ -340,6 +343,7 @@ class _SettingsPageState extends State<SettingsPage> {
           p = await PlaylistService.instance.importM3U(
               url: url,
               name: name,
+              cancellation: _importToken,
               onProgress: (p, c) {
                 if (mounted) setState(() => _status = _pt(p, c));
               });
@@ -351,6 +355,7 @@ class _SettingsPageState extends State<SettingsPage> {
             p = await PlaylistService.instance.importM3U(
                 url: url,
                 name: name,
+                cancellation: _importToken,
                 onProgress: (p, c) {
                   if (mounted) setState(() => _status = _pt(p, c));
                 });
@@ -411,6 +416,7 @@ class _SettingsPageState extends State<SettingsPage> {
       setState(() {
         _importing = true;
         _importCancelled = false;
+        _importToken = ImportCancellationToken();
         _status = s.validating;
       });
       try {
@@ -421,6 +427,7 @@ class _SettingsPageState extends State<SettingsPage> {
               username: result[1],
               password: result[2],
               name: result[3].isEmpty ? result[1] : result[3],
+              cancellation: _importToken,
               onProgress: (p, c) {
                 if (mounted) setState(() => _status = _pt(p, c));
               });
@@ -434,6 +441,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 username: result[1],
                 password: result[2],
                 name: result[3].isEmpty ? result[1] : result[3],
+                cancellation: _importToken,
                 onProgress: (p, c) {
                   if (mounted) setState(() => _status = _pt(p, c));
                 });
@@ -496,6 +504,7 @@ class _SettingsPageState extends State<SettingsPage> {
       setState(() {
         _importing = true;
         _importCancelled = false;
+        _importToken = ImportCancellationToken();
         _status = s.reading;
       });
       try {
@@ -503,6 +512,7 @@ class _SettingsPageState extends State<SettingsPage> {
             url: path,
             name: nameResult ?? s.local,
             isLocalFile: true,
+            cancellation: _importToken,
             onProgress: (p, c) {
               if (mounted) setState(() => _status = _pt(p, c));
             });
@@ -1121,6 +1131,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   onPressed: () {
                     setState(() {
                       _importCancelled = true;
+                      _importToken?.cancel();
                       _importing = false;
                       _status = s.cancel;
                     });

@@ -6,6 +6,25 @@ import '../models/aladin_channel_model.dart';
 import '../models/aladin_category_model.dart';
 import 'aladin_m3u_parser.dart';
 
+/// Cooperative cancellation shared by download, parsing and database stages.
+/// Calling [cancel] also closes the active HTTP client immediately.
+class ImportCancellationToken {
+  bool _cancelled = false;
+  void Function()? _onCancel;
+  bool get isCancelled => _cancelled;
+  void cancel() {
+    if (_cancelled) return;
+    _cancelled = true;
+    _onCancel?.call();
+  }
+}
+
+class ImportCancelledException implements Exception {
+  const ImportCancelledException();
+  @override
+  String toString() => 'İçe aktarma iptal edildi';
+}
+
 /// AladinImportBridge — Orchestration layer between M3U source and Isar.
 ///
 /// Responsibilities:
@@ -26,13 +45,15 @@ class AladinImportBridge {
     int playlistId, {
     int batchSize = 200,
     void Function(int parsed)? onProgress,
+    ImportCancellationToken? cancellation,
   }) async* {
-    final content = await _downloadContent(url);
+    final content = await _downloadContent(url, cancellation: cancellation);
     yield* _parseAndConvert(
       content,
       playlistId,
       batchSize: batchSize,
       onProgress: onProgress,
+      cancellation: cancellation,
     );
   }
 
@@ -43,6 +64,7 @@ class AladinImportBridge {
     int playlistId, {
     int batchSize = 200,
     void Function(int parsed)? onProgress,
+    ImportCancellationToken? cancellation,
   }) async* {
     final file = File(filePath);
     if (!file.existsSync()) throw Exception('Dosya bulunamadı: $filePath');
@@ -53,6 +75,7 @@ class AladinImportBridge {
       playlistId,
       batchSize: batchSize,
       onProgress: onProgress,
+      cancellation: cancellation,
     );
   }
 
@@ -63,14 +86,21 @@ class AladinImportBridge {
     int playlistId, {
     required int batchSize,
     void Function(int)? onProgress,
+    ImportCancellationToken? cancellation,
   }) async* {
     // Parse in isolate (non-blocking)
+    if (cancellation?.isCancelled == true)
+      throw const ImportCancelledException();
     final items = await AladinM3UParser.aladinParseM3U(content);
+    if (cancellation?.isCancelled == true)
+      throw const ImportCancelledException();
 
     final batch = <ChannelModel>[];
     int order = 0;
 
     for (final item in items) {
+      if (cancellation?.isCancelled == true)
+        throw const ImportCancelledException();
       batch.add(_toChannelModel(item, playlistId, order++));
       if (batch.length >= batchSize) {
         onProgress?.call(order);
@@ -203,36 +233,47 @@ class AladinImportBridge {
 
   // ── Download helpers ──────────────────────────────────────────────────────
 
-  static Future<String> _downloadContent(String url) async {
+  static Future<String> _downloadContent(String url,
+      {ImportCancellationToken? cancellation}) async {
     var uri = Uri.parse(url);
     http.Response? response;
+    final client = http.Client();
+    cancellation?._onCancel = client.close;
 
-    for (int hop = 0; hop < 5; hop++) {
-      final res = await http.get(
-        uri,
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
-              'AppleWebKit/537.36 (KHTML, like Gecko) '
-              'Chrome/120.0.0.0 Safari/537.36',
-          'Accept': '*/*',
-        },
-      ).timeout(const Duration(seconds: 45));
+    try {
+      for (int hop = 0; hop < 5; hop++) {
+        if (cancellation?.isCancelled == true)
+          throw const ImportCancelledException();
+        final res = await client.get(
+          uri,
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
+                'AppleWebKit/537.36 (KHTML, like Gecko) '
+                'Chrome/120.0.0.0 Safari/537.36',
+            'Accept': '*/*',
+          },
+        ).timeout(const Duration(seconds: 45));
 
-      if (res.statusCode >= 300 && res.statusCode < 400) {
-        final loc = res.headers['location'];
-        if (loc == null) break;
-        uri = Uri.parse(loc);
-        continue;
+        if (res.statusCode >= 300 && res.statusCode < 400) {
+          final loc = res.headers['location'];
+          if (loc == null) break;
+          uri = Uri.parse(loc);
+          continue;
+        }
+        if (res.statusCode != 200) {
+          throw Exception('HTTP ${res.statusCode} — $url');
+        }
+        response = res;
+        break;
       }
-      if (res.statusCode != 200) {
-        throw Exception('HTTP ${res.statusCode} — $url');
-      }
-      response = res;
-      break;
+
+      if (cancellation?.isCancelled == true)
+        throw const ImportCancelledException();
+      if (response == null) throw Exception('Redirect döngüsü — $url');
+      return _decodeBytes(response.bodyBytes);
+    } finally {
+      client.close();
     }
-
-    if (response == null) throw Exception('Redirect döngüsü — $url');
-    return _decodeBytes(response.bodyBytes);
   }
 
   static String _decodeBytes(List<int> bytes) {
