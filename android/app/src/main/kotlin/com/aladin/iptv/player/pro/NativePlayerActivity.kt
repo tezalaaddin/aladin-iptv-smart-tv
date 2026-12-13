@@ -1,6 +1,7 @@
 package com.aladin.iptv.player.pro
 
 import android.app.PictureInPictureParams
+import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -352,11 +353,33 @@ class NativePlayerActivity : AppCompatActivity(),
             pbLoading.visibility = View.GONE
             mainHandler.removeCallbacks(hideRunnable)
             channelInfoLayout.visibility = View.VISIBLE
-            showStatus(
-                "${t("error_detailed", "Bu içerik şu an açılamıyor. İnternet bağlantınızı kontrol edin.")}\n\n${t("retry_ok", "Yeniden denemek için OK basın")}",
-                true
-            )
+            showPlaybackRecoveryDialog()
         }
+    }
+
+    private fun showPlaybackRecoveryDialog() {
+        if (isFinishing || isDestroyed) return
+        val message = t("error_detailed", "Bu içerik şu an açılamıyor. İnternet bağlantınızı kontrol edin.")
+        val options = arrayOf(
+            t("retry", "Yeniden dene"),
+            t("decoder_fallback", "Yazılımsal kod çözücüyle dene"),
+            t("quality_fallback", "Daha uyumlu kaliteyi dene"),
+            t("back_to_list", "Listeye dön")
+        )
+        AlertDialog.Builder(this).setTitle(t("playback_error", "Oynatma hatası"))
+            .setMessage(message)
+            .setItems(options) { dialog, which ->
+                dialog.dismiss()
+                when (which) {
+                    0 -> { bufferingRetryCount = 0; isPersistentError = false; prepareAndPlay() }
+                    1 -> { prefs.edit().putString("decoder_override_${channelUrls?.getOrNull(currentIndex)?.hashCode() ?: 0}", "sw").apply(); isPersistentError = false; prepareAndPlay() }
+                    2 -> { videoLimitOverride = 720; qualityFallbackAttempted = true; isPersistentError = false; prepareAndPlay() }
+                    else -> { saveCurrentPosition(); finish() }
+                }
+            }.setOnCancelListener { resetHideTimer() }.create().also { dialog ->
+                dialog.setOnShowListener { dialog.listView?.requestFocus() }
+                dialog.show()
+            }
     }
 
     private val performSeekRunnable = Runnable {
@@ -1009,9 +1032,9 @@ class NativePlayerActivity : AppCompatActivity(),
             btnAspect.text = "HD\n$qualityState"
             btnFavorite.text = "•••\n${t("more", "Diğer")}"
             btnSubtitles.setOnClickListener { showQuickList() }
-            btnAudio.setOnClickListener { cycleTracks(C.TRACK_TYPE_TEXT) }
-            btnQuality.setOnClickListener { cycleTracks(C.TRACK_TYPE_AUDIO) }
-            btnAspect.setOnClickListener { cycleTracks(C.TRACK_TYPE_VIDEO) }
+            btnAudio.setOnClickListener { showTrackSelection(C.TRACK_TYPE_TEXT) }
+            btnQuality.setOnClickListener { showTrackSelection(C.TRACK_TYPE_AUDIO) }
+            btnAspect.setOnClickListener { showTrackSelection(C.TRACK_TYPE_VIDEO) }
             btnFavorite.setOnClickListener { showMoreControls() }
         } else {
             btnSubtitles.text = "−10\n${t("rewind", "10 sn geri")}"
@@ -1043,9 +1066,9 @@ class NativePlayerActivity : AppCompatActivity(),
                 if (player?.isPlaying == true) "Ⅱ  ${t("pause", "Duraklat")}" else "▶  ${t("play", "Oynat")}",
                 ::togglePlayPause
             ),
-            NativePlayerControlPanel.Action("CC  ${t("subtitles", "Altyazı")}  •  $subtitleState") { cycleTracks(C.TRACK_TYPE_TEXT) },
-            NativePlayerControlPanel.Action("♫  ${t("audio", "Ses")}  •  $audioState") { cycleTracks(C.TRACK_TYPE_AUDIO) },
-            NativePlayerControlPanel.Action("HD  ${t("quality", "Kalite")}  •  $qualityState") { cycleTracks(C.TRACK_TYPE_VIDEO) },
+            NativePlayerControlPanel.Action("CC  ${t("subtitles", "Altyazı")}  •  $subtitleState") { showTrackSelection(C.TRACK_TYPE_TEXT) },
+            NativePlayerControlPanel.Action("♫  ${t("audio", "Ses")}  •  $audioState") { showTrackSelection(C.TRACK_TYPE_AUDIO) },
+            NativePlayerControlPanel.Action("HD  ${t("quality", "Kalite")}  •  $qualityState") { showTrackSelection(C.TRACK_TYPE_VIDEO) },
             NativePlayerControlPanel.Action("▣  ${t("aspect", "Ekran oranı")}", ::cycleAspectRatio),
             NativePlayerControlPanel.Action("★  ${t("favorites_short", "Favori")}", ::toggleFavorite),
             NativePlayerControlPanel.Action("◷  ${t("sleep_timer", "Uyku zamanlayıcısı")}", ::cycleSleepTimer),
@@ -1149,11 +1172,11 @@ class NativePlayerActivity : AppCompatActivity(),
                 return true
             }
             KeyEvent.KEYCODE_PROG_RED, KeyEvent.KEYCODE_F1,
-            KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_NUMPAD_1 -> { cycleTracks(C.TRACK_TYPE_TEXT); return true }
+            KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_NUMPAD_1 -> { showTrackSelection(C.TRACK_TYPE_TEXT); return true }
             KeyEvent.KEYCODE_PROG_GREEN, KeyEvent.KEYCODE_F2,
-            KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_NUMPAD_2 -> { cycleTracks(C.TRACK_TYPE_AUDIO); return true }
+            KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_NUMPAD_2 -> { showTrackSelection(C.TRACK_TYPE_AUDIO); return true }
             KeyEvent.KEYCODE_PROG_YELLOW, KeyEvent.KEYCODE_F3,
-            KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_NUMPAD_3 -> { cycleTracks(C.TRACK_TYPE_VIDEO); return true }
+            KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_NUMPAD_3 -> { showTrackSelection(C.TRACK_TYPE_VIDEO); return true }
             KeyEvent.KEYCODE_PROG_BLUE, KeyEvent.KEYCODE_F4,
             KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_NUMPAD_4 -> { cycleAspectRatio(); return true }
             KeyEvent.KEYCODE_5, KeyEvent.KEYCODE_NUMPAD_5 -> { toggleDiagnostics(); return true }
@@ -1305,6 +1328,51 @@ class NativePlayerActivity : AppCompatActivity(),
     }
 
     // ── Track / Aspect / Sleep ────────────────────────────────────────────────
+    /** D-pad friendly track picker. Cycling tracks was error-prone on remotes because
+     * users could not see which language/quality would be selected next. */
+    private fun showTrackSelection(trackType: Int) {
+        val p = player ?: return
+        val groups = p.currentTracks.groups.filter { it.type == trackType }
+        val entries = mutableListOf<Pair<String, (() -> Unit)?>>()
+        if (trackType != C.TRACK_TYPE_VIDEO) {
+            entries += t("off", "Kapalı") to {
+                p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(trackType, true).clearOverridesOfType(trackType).build()
+                showStatus("${if (trackType == C.TRACK_TYPE_TEXT) t("subtitles", "Altyazı") else t("audio", "Ses")}: ${t("off", "Kapalı")}")
+            }
+        }
+        groups.forEach { group ->
+            for (index in 0 until group.length) {
+                if (!group.isTrackSupported(index)) continue
+                val format = group.getTrackFormat(index)
+                val label = when (trackType) {
+                    C.TRACK_TYPE_TEXT -> format.label ?: format.language ?: "${t("subtitles", "Altyazı")} ${entries.size}"
+                    C.TRACK_TYPE_AUDIO -> format.label ?: format.language ?: "${t("audio", "Ses")} ${entries.size}"
+                    else -> if (format.width > 0 && format.height > 0) "${format.width}×${format.height}" else (format.label ?: "Auto")
+                }
+                val selected = group.isTrackSelected(index)
+                entries += (if (selected) "✓  $label" else label) to {
+                    p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+                        .setTrackTypeDisabled(trackType, false)
+                        .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, index)).build()
+                    prefs.edit().putString("track_${trackType}_${channelUrls?.getOrNull(currentIndex)?.hashCode() ?: 0}", format.language ?: format.label ?: label).apply()
+                    showStatus("${when (trackType) { C.TRACK_TYPE_TEXT -> t("subtitles", "Altyazı"); C.TRACK_TYPE_AUDIO -> t("audio", "Ses"); else -> t("quality", "Kalite") }}: $label")
+                }
+            }
+        }
+        if (entries.isEmpty()) return
+        val title = when (trackType) { C.TRACK_TYPE_TEXT -> t("subtitles", "Altyazı"); C.TRACK_TYPE_AUDIO -> t("audio", "Ses"); else -> t("quality", "Kalite") }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(title)
+            .setSingleChoiceItems(entries.map { it.first }.toTypedArray(), -1) { d, which ->
+                entries[which].second?.invoke(); d.dismiss()
+            }
+            .setNegativeButton(t("cancel", "İptal"), null).create()
+        dialog.setOnShowListener { dialog.listView?.requestFocus() }
+        dialog.setOnDismissListener { resetHideTimer() }
+        dialog.show()
+    }
+
     private fun cycleTracks(trackType: Int) {
         val p = player ?: return
         val groups = p.currentTracks.groups.filter { it.type == trackType }

@@ -65,6 +65,7 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   PackageInfo? _packageInfo;
   bool _importing = false;
+  bool _importCancelled = false;
   bool _epgSyncing = false;
   String _status = '';
 
@@ -331,6 +332,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
       setState(() {
         _importing = true;
+        _importCancelled = false;
         _status = s.connecting;
       });
       try {
@@ -357,12 +359,15 @@ class _SettingsPageState extends State<SettingsPage> {
             rethrow;
           }
         }
+        if (_importCancelled) return;
         await state.refresh();
-        if (mounted && p != null) _showActivationDialog(p, s, state);
+        if (mounted && !_importCancelled && p != null) {
+          _showActivationDialog(p, s, state);
+        }
       } catch (e) {
         _showErrorDialog(e.toString(), s);
       } finally {
-        if (mounted) setState(() => _importing = false);
+        if (mounted && !_importCancelled) setState(() => _importing = false);
       }
     }
   }
@@ -406,6 +411,7 @@ class _SettingsPageState extends State<SettingsPage> {
       String server = result[0].trim();
       setState(() {
         _importing = true;
+        _importCancelled = false;
         _status = s.validating;
       });
       try {
@@ -436,12 +442,15 @@ class _SettingsPageState extends State<SettingsPage> {
             rethrow;
           }
         }
+        if (_importCancelled) return;
         await state.refresh();
-        if (mounted && p != null) _showActivationDialog(p, s, state);
+        if (mounted && !_importCancelled && p != null) {
+          _showActivationDialog(p, s, state);
+        }
       } catch (e) {
         _showErrorDialog(e.toString(), s);
       } finally {
-        if (mounted) setState(() => _importing = false);
+        if (mounted && !_importCancelled) setState(() => _importing = false);
       }
     }
   }
@@ -468,6 +477,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
       setState(() {
         _importing = true;
+        _importCancelled = false;
         _status = s.reading;
       });
       try {
@@ -478,12 +488,13 @@ class _SettingsPageState extends State<SettingsPage> {
             onProgress: (p, c) {
               if (mounted) setState(() => _status = _pt(p, c));
             });
+        if (_importCancelled) return;
         await state.refresh();
-        if (mounted) _showActivationDialog(p, s, state);
+        if (mounted && !_importCancelled) _showActivationDialog(p, s, state);
       } catch (e) {
         _showErrorDialog(e.toString(), s);
       } finally {
-        if (mounted) setState(() => _importing = false);
+        if (mounted && !_importCancelled) setState(() => _importing = false);
       }
     }
   }
@@ -1086,6 +1097,19 @@ class _SettingsPageState extends State<SettingsPage> {
                 Text(_status,
                     style: const TextStyle(
                         color: AppTheme.textSecondary, fontSize: 16)),
+                const SizedBox(height: 24),
+                OutlinedButton.icon(
+                  autofocus: true,
+                  onPressed: () {
+                    setState(() {
+                      _importCancelled = true;
+                      _importing = false;
+                      _status = s.cancel;
+                    });
+                  },
+                  icon: const Icon(Icons.close),
+                  label: Text(s.cancel),
+                ),
               ],
             ),
           ),
