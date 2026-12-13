@@ -42,7 +42,7 @@ class _MainPageState extends State<MainPage> {
   final FocusNode _categoryMenuFocusNode =
       FocusNode(debugLabel: 'category_menu_entry');
   final FocusNode _homeHelpFocusNode = FocusNode(debugLabel: 'home_help_entry');
-  bool _epgDialogShown = false;
+  bool _epgAutoSyncStarted = false;
   DateTime? _lastKeyEventTime;
 
   CategoryModel? _selectedCategory;
@@ -174,11 +174,16 @@ class _MainPageState extends State<MainPage> {
     final state = AppState.instance;
     final epg = AladinEpgEngine.instance;
 
-    // 1. EPG Update Check (> 6 days)
-    if (epg.needsUpdate && !_epgDialogShown) {
-      _epgDialogShown = true;
-      Future.delayed(
-          const Duration(seconds: 3), () => _showUpdateRecommendation('epg'));
+    // EPG is intentionally refreshed in the background. Showing a modal on
+    // every cold launch is disruptive on TV and can make low-memory devices
+    // appear frozen while the user is still navigating. The engine itself
+    // checks connectivity and limits the refresh to once every six days.
+    if (epg.needsUpdate && !_epgAutoSyncStarted) {
+      _epgAutoSyncStarted = true;
+      Future<void>.delayed(const Duration(seconds: 5), () async {
+        if (!mounted) return;
+        await epg.forceSync();
+      });
     }
 
     // 2. Playlist Update Check (> 24 hours)
@@ -230,39 +235,6 @@ class _MainPageState extends State<MainPage> {
               }
             },
             child: Text(s.download),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showUpdateRecommendation(String type) async {
-    if (!mounted) return;
-    final s = AppState.instance.s;
-    final isEpg = type == 'epg';
-
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: AppTheme.card,
-        title: Text(isEpg ? s.epgUpdate : s.update,
-            style: const TextStyle(color: Colors.white)),
-        content: Text(isEpg ? s.epgUpdateRecommended : s.updating,
-            style: const TextStyle(color: AppTheme.textSecondary)),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context), child: Text(s.cancel)),
-          ElevatedButton(
-            autofocus: true,
-            onPressed: () {
-              Navigator.pop(context);
-              if (isEpg) {
-                AladinEpgEngine.instance.forceSync();
-              } else {
-                _goTo(6); // Settings
-              }
-            },
-            child: Text(s.update),
           ),
         ],
       ),

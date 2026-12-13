@@ -243,6 +243,8 @@ class NativePlayerActivity : AppCompatActivity(),
     private var isHighMem = false
     private var preferSoftwareDecoder = false
     private var decoderFallbackAttempted = false
+    private var qualityFallbackAttempted = false
+    private var videoLimitOverride = 0
     private var bufferProfile = "auto"
     private var autoPlayNextEpisode = true
     private val isTvDevice: Boolean by lazy {
@@ -686,6 +688,17 @@ class NativePlayerActivity : AppCompatActivity(),
                     showStatus(t("decoder_fallback", "YazÄ±lÄ±msal kod Ã§Ã¶zÃ¼cÃ¼ deneniyor..."), true)
                     mainHandler.postDelayed({ prepareAndPlay() }, 750L)
                 }
+                isDecoderError &&
+                    (intent.getStringExtra("DECODER_MODE") ?: "auto") == "auto" &&
+                    !qualityFallbackAttempted -> {
+                    // A number of IPTV servers advertise a high-quality HEVC
+                    // variant that the device cannot decode. Restricting ABR
+                    // to 720p is a safe second recovery step before giving up.
+                    qualityFallbackAttempted = true
+                    videoLimitOverride = 720
+                    showStatus(t("quality_fallback", "Daha uyumlu kalite deneniyor..."), true)
+                    mainHandler.postDelayed({ prepareAndPlay() }, 750L)
+                }
                 isDecoderError -> showDecoderErrorUI(error.message ?: "")
                 isNetworkError && retryCount < MAX_RETRIES -> {
                     retryCount++
@@ -754,6 +767,8 @@ class NativePlayerActivity : AppCompatActivity(),
                     }
                     playbackWasReady = true
                     decoderFallbackAttempted = false
+                    qualityFallbackAttempted = false
+                    videoLimitOverride = 0
                     applyContentFrameRate()
                     retryCount = 0
                     bufferingRetryCount = 0
@@ -860,7 +875,11 @@ class NativePlayerActivity : AppCompatActivity(),
             "aspect_${url.hashCode()}",
             AspectRatioFrameLayout.RESIZE_MODE_FIT
         )
-        val videoLimit = intent.getIntExtra("VIDEO_LIMIT", 0)
+        val videoLimit = if (videoLimitOverride > 0) {
+            videoLimitOverride
+        } else {
+            intent.getIntExtra("VIDEO_LIMIT", 0)
+        }
 
         // Apply quality limit if set (ABR control)
         if (videoLimit > 0) {
