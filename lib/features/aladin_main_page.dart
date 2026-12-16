@@ -421,7 +421,10 @@ class _MainPageState extends State<MainPage> {
       );
     } else {
       final pages = [
-        HomePage(helpFocusNode: _homeHelpFocusNode),
+        HomePage(
+          helpFocusNode: _homeHelpFocusNode,
+          onAddPlaylist: () => _goTo(6),
+        ),
         LiveTvPage(
           onGoToSettings: () => _goTo(6),
           onCategoryTap: _openCategory,

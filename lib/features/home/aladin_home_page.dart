@@ -15,9 +15,10 @@ import '../series/aladin_series_page.dart';
 import '../help/aladin_help_page.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key, this.helpFocusNode});
+  const HomePage({super.key, this.helpFocusNode, this.onAddPlaylist});
 
   final FocusNode? helpFocusNode;
+  final VoidCallback? onAddPlaylist;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -242,8 +243,10 @@ class _HomePageState extends State<HomePage> {
     final s = state.s;
 
     if (state.active == null) {
-      return const Center(
-          child: Icon(Icons.home, size: 100, color: AppTheme.textMuted));
+      return _EmptyHome(
+        helpFocusNode: widget.helpFocusNode,
+        onAddPlaylist: widget.onAddPlaylist,
+      );
     }
 
     return Scaffold(
@@ -317,6 +320,82 @@ class _HomePageState extends State<HomePage> {
         onTap: _onTap,
       )
     ];
+  }
+}
+
+class _EmptyHome extends StatelessWidget {
+  const _EmptyHome({this.helpFocusNode, this.onAddPlaylist});
+  final FocusNode? helpFocusNode;
+  final VoidCallback? onAddPlaylist;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.read<AppState>().s;
+    return Scaffold(
+      backgroundColor: AppTheme.background,
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: Padding(
+            padding: const EdgeInsets.all(40),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(22),
+                  decoration: BoxDecoration(
+                    color: AppTheme.accent.withValues(alpha: .14),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.playlist_add_rounded,
+                      size: 56, color: AppTheme.accent),
+                ),
+                const SizedBox(height: 24),
+                Text(s.noPlaylistsAdded,
+                    textAlign: TextAlign.center, style: AppTheme.headingLarge),
+                const SizedBox(height: 12),
+                Text(s.addPlaylistHint,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        color: AppTheme.textSecondary, fontSize: 17)),
+                const SizedBox(height: 28),
+                FocusTraversalGroup(
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      FilledButton.icon(
+                        autofocus: true,
+                        onPressed: onAddPlaylist,
+                        icon: const Icon(Icons.add_link),
+                        label: Text(s.addPlaylist),
+                      ),
+                      const SizedBox(width: 14),
+                      OutlinedButton.icon(
+                        focusNode: helpFocusNode,
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const AladinHelpPage()),
+                        ),
+                        icon: const Icon(Icons.help_outline),
+                        label: Text(AladinHelpCatalog.labels(
+                            context.read<AppState>().lang)['title']!),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 22),
+                Text('M3U • Xtream Codes • EPG • Reklamsız',
+                    style: TextStyle(
+                        color: AppTheme.textMuted,
+                        fontSize: 13,
+                        letterSpacing: .4)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
